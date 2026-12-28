@@ -1,4 +1,4 @@
-import asyncio, os, sys, random, requests
+import asyncio, os, sys, requests
 import edge_tts
 from moviepy.editor import (ImageClip, AudioFileClip, CompositeAudioClip,
                             concatenate_videoclips, afx)
@@ -10,7 +10,7 @@ RATE = "-12%"
 PITCH = "-8Hz"
 VOLUME = "+0%"
 WIDTH, HEIGHT = 1080, 1920
-PEXELS_KEY = os.environ.get("PEXELS_API_KEY", "")
+PIXABAY_KEY = os.environ.get("PIXABAY_API_KEY", "")
 
 def read_story(path):
     lines = [l.strip() for l in open(path, encoding="utf-8") if l.strip()]
@@ -27,18 +27,23 @@ async def speak(text, out_path):
 def fetch_images(keywords, count, folder):
     os.makedirs(folder, exist_ok=True)
     paths = []
-    headers = {"Authorization": PEXELS_KEY}
-    per_key = max(1, count // len(keywords) + 1)
+    per_key = max(3, count // len(keywords) + 1)
     for kw in keywords:
-        r = requests.get("https://api.pexels.com/v1/search",
-                         headers=headers,
-                         params={"query": kw, "per_page": per_key, "orientation": "portrait"})
-        for p in r.json().get("photos", []):
-            url = p["src"]["large2x"]
+        r = requests.get("https://pixabay.com/api/",
+                         params={"key": PIXABAY_KEY, "q": kw, "image_type": "photo",
+                                 "orientation": "vertical", "safesearch": "true",
+                                 "per_page": max(3, per_key)})
+        r.raise_for_status()
+        for p in r.json().get("hits", [])[:per_key]:
+            url = p.get("largeImageURL")
+            if not url:
+                continue
             fp = os.path.join(folder, f"{p['id']}.jpg")
             with open(fp, "wb") as f:
                 f.write(requests.get(url).content)
-            paths.append((fp, p.get("url", ""), p.get("photographer", "")))
+            paths.append((fp, p.get("pageURL", ""), p.get("user", "")))
+    if not paths:
+        raise RuntimeError("No images found. Try other KEYWORDS in the story file.")
     return paths
 
 def make_clip(img_path, duration):
