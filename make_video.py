@@ -6,8 +6,8 @@ from PIL import Image
 import numpy as np
 
 VOICE = "si-LK-SameeraNeural"
-RATE = "-12%"
-PITCH = "-8Hz"
+RATE = "-22%"
+PITCH = "-14Hz"
 VOLUME = "+0%"
 WIDTH, HEIGHT = 1080, 1920
 PIXABAY_KEY = os.environ.get("PIXABAY_API_KEY", "")
