@@ -11,7 +11,10 @@ FALLBACK_VOICE = "Kore"
 STYLE = ""
 WIDTH, HEIGHT = 1080, 1920
 PIXABAY_KEY = os.environ.get("PIXABAY_API_KEY", "")
-client = genai.Client(api_key=os.environ.get("GEMINI_API_KEY", ""))
+client = genai.Client(
+    api_key=os.environ.get("GEMINI_API_KEY", ""),
+    http_options={"api_version": "v1beta"},
+)
 
 def find_voice():
     try:
