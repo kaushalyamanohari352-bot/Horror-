@@ -19,6 +19,7 @@ jobs:
       - run: python make_video.py stories/${{ github.event.inputs.story }} output.mp4
         env:
           PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
       - uses: actions/upload-artifact@v4
         with:
           name: video
