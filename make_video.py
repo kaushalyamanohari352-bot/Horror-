@@ -7,7 +7,7 @@ import numpy as np
 
 sys.stdout.reconfigure(line_buffering=True)
 
-TTS_MODEL = "gemini-3.8-flash-tts"
+TTS_MODELS = ["gemini-3.8-flash-lite-tts", "gemini-3.8-flash-tts", "gemini-3.1-flash-tts-preview"]
 VOICE = "Enceladus"
 CHUNK = 7
 WIDTH, HEIGHT = 1080, 1920
@@ -22,7 +22,7 @@ class Stuck(BaseException):
     pass
 
 def on_alarm(signum, frame):
-    raise Stuck("No answer in 4 minutes (probably rate limit)")
+    raise Stuck("No answer in 90 seconds (probably rate limit)")
 
 signal.signal(signal.SIGALRM, on_alarm)
 
@@ -36,11 +36,11 @@ def read_story(path):
     return keywords, lines
 
 def speak(text, out_path):
-    for attempt in range(2):
+    for model in TTS_MODELS:
         try:
-            signal.alarm(240)
+            signal.alarm(90)
             it = client.interactions.create(
-                model=TTS_MODEL,
+                model=model,
                 input=[{"type": "user_input",
                         "content": [{"type": "text", "text": text}]}],
                 response_format={"type": "audio"},
@@ -48,14 +48,13 @@ def speak(text, out_path):
             )
             with open(out_path, "wb") as f:
                 f.write(base64.b64decode(it.output_audio.data))
+            print("Voice made with", model)
             return
         except (Exception, Stuck) as e:
-            print("TTS error:", e)
-            if attempt == 0:
-                time.sleep(60)
+            print("Model failed:", model, e)
         finally:
             signal.alarm(0)
-    raise RuntimeError("Voice generation failed")
+    raise RuntimeError("All voice models failed")
 
 def fetch_images(keywords, count, folder):
     os.makedirs(folder, exist_ok=True)
