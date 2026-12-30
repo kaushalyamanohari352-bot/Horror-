@@ -9,7 +9,8 @@ sys.stdout.reconfigure(line_buffering=True)
 
 TTS_MODELS = ["gemini-3.8-flash-lite-tts", "gemini-3.8-flash-tts", "gemini-3.1-flash-tts-preview"]
 VOICE = "Enceladus"
-CHUNK = 7
+VOICE_REQUESTS = 2
+TIMEOUT = 240
 WIDTH, HEIGHT = 1080, 1920
 FONT_PATH = "/usr/share/fonts/truetype/noto/NotoSansSinhala-Bold.ttf"
 PIXABAY_KEY = os.environ.get("PIXABAY_API_KEY", "")
@@ -22,7 +23,7 @@ class Stuck(BaseException):
     pass
 
 def on_alarm(signum, frame):
-    raise Stuck("No answer in 90 seconds (probably rate limit)")
+    raise Stuck(f"No answer in {TIMEOUT} seconds (probably rate limit)")
 
 signal.signal(signal.SIGALRM, on_alarm)
 
@@ -38,7 +39,7 @@ def read_story(path):
 def speak(text, out_path):
     for model in TTS_MODELS:
         try:
-            signal.alarm(90)
+            signal.alarm(TIMEOUT)
             it = client.interactions.create(
                 model=model,
                 input=[{"type": "user_input",
@@ -108,7 +109,8 @@ def make_clip(img_path, duration, text):
 def main(story_path, out_path):
     keywords, lines = read_story(story_path)
     os.makedirs("build", exist_ok=True)
-    groups = [lines[i:i + CHUNK] for i in range(0, len(lines), CHUNK)]
+    size = max(1, -(-len(lines) // VOICE_REQUESTS))
+    groups = [lines[i:i + size] for i in range(0, len(lines), size)]
     audio_files = []
     for i, group in enumerate(groups):
         print(f"Voice part {i + 1}/{len(groups)}")
