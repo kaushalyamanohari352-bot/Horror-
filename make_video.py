@@ -1,22 +1,30 @@
-import os, sys, time, base64, requests
+import os, sys, time, base64, signal, requests
 from google import genai
 from moviepy.editor import (ImageClip, AudioFileClip, CompositeAudioClip,
                             CompositeVideoClip, concatenate_videoclips, afx)
-from PIL import Image, ImageDraw, ImageFont, features
+from PIL import Image, ImageDraw, ImageFont
 import numpy as np
 
 sys.stdout.reconfigure(line_buffering=True)
 
 TTS_MODEL = "gemini-3.8-flash-tts"
 VOICE = "Enceladus"
-STYLE = ""
+CHUNK = 7
 WIDTH, HEIGHT = 1080, 1920
 FONT_PATH = "/usr/share/fonts/truetype/noto/NotoSansSinhala-Bold.ttf"
 PIXABAY_KEY = os.environ.get("PIXABAY_API_KEY", "")
 client = genai.Client(
     api_key=os.environ.get("GEMINI_API_KEY", ""),
-    http_options={"api_version": "v1beta", "timeout": 120000},
+    http_options={"api_version": "v1beta"},
 )
+
+class Stuck(BaseException):
+    pass
+
+def on_alarm(signum, frame):
+    raise Stuck("No answer in 4 minutes (probably rate limit)")
+
+signal.signal(signal.SIGALRM, on_alarm)
 
 def read_story(path):
     with open(path, encoding="utf-8-sig") as f:
@@ -28,25 +36,26 @@ def read_story(path):
     return keywords, lines
 
 def speak(text, out_path):
-    item = {"type": "text", "text": text}
-    if STYLE:
-        item["annotations"] = [{"type": "speech_metadata", "style": STYLE}]
-    for attempt in range(4):
+    for attempt in range(2):
         try:
+            signal.alarm(240)
             it = client.interactions.create(
                 model=TTS_MODEL,
-                input=[{"type": "user_input", "content": [item]}],
+                input=[{"type": "user_input",
+                        "content": [{"type": "text", "text": text}]}],
                 response_format={"type": "audio"},
                 generation_config={"speech_config": [{"voice": VOICE}]},
             )
             with open(out_path, "wb") as f:
                 f.write(base64.b64decode(it.output_audio.data))
             return
-        except Exception as e:
+        except (Exception, Stuck) as e:
             print("TTS error:", e)
-            if attempt < 3:
-                time.sleep(20 * (attempt + 1))
-    raise RuntimeError("Voice generation failed after several tries")
+            if attempt == 0:
+                time.sleep(60)
+        finally:
+            signal.alarm(0)
+    raise RuntimeError("Voice generation failed")
 
 def fetch_images(keywords, count, folder):
     os.makedirs(folder, exist_ok=True)
@@ -67,7 +76,7 @@ def fetch_images(keywords, count, folder):
                 f.write(requests.get(url, timeout=60).content)
             paths.append((fp, p.get("pageURL", ""), p.get("user", "")))
     if not paths:
-        raise RuntimeError("No images found. Try other KEYWORDS in the story file.")
+        raise RuntimeError("No images found. Try other KEYWORDS.")
     return paths
 
 def make_caption(text, duration):
@@ -95,32 +104,36 @@ def make_clip(img_path, duration, text):
     zoom = zoom.resize(lambda t: 1 + 0.06 * t / duration).set_position("center")
     clip = CompositeVideoClip([zoom, make_caption(text, duration)],
                               size=(WIDTH, HEIGHT)).set_duration(duration)
-    return clip.fadein(0.5).fadeout(0.5)
+    return clip.fadein(0.3).fadeout(0.3)
 
 def main(story_path, out_path):
-    if not os.path.exists(FONT_PATH) or not features.check("raqm"):
-        raise RuntimeError("Install fonts-noto-core and libfribidi0 in the workflow file.")
     keywords, lines = read_story(story_path)
     os.makedirs("build", exist_ok=True)
-    print("Using voice:", VOICE)
+    groups = [lines[i:i + CHUNK] for i in range(0, len(lines), CHUNK)]
     audio_files = []
-    for i, line in enumerate(lines):
-        print(f"Voice {i + 1}/{len(lines)}")
-        ap = f"build/line{i}.wav"
-        speak(line, ap)
+    for i, group in enumerate(groups):
+        print(f"Voice part {i + 1}/{len(groups)}")
+        ap = f"build/part{i}.wav"
+        speak("\n".join(group), ap)
         audio_files.append(ap)
-        time.sleep(4)
+        if i < len(groups) - 1:
+            time.sleep(25)
     print("Downloading images")
     images = fetch_images(keywords, len(lines), "build/images")
-    clips, audios, credits, t = [], [], [], 0.0
-    for i, ap in enumerate(audio_files):
+    clips, audios, credits, t, n = [], [], [], 0.0, 0
+    for group, ap in zip(groups, audio_files):
         a = AudioFileClip(ap)
-        dur = a.duration + 0.9
-        img = images[i % len(images)]
-        credits.append(f"{img[1]} | {img[2]}")
-        clips.append(make_clip(img[0], dur, lines[i]))
         audios.append(a.set_start(t))
-        t += dur
+        total = sum(len(l) for l in group)
+        for j, line in enumerate(group):
+            dur = a.duration * len(line) / total
+            if j == len(group) - 1:
+                dur += 0.6
+            img = images[n % len(images)]
+            credits.append(f"{img[1]} | {img[2]}")
+            clips.append(make_clip(img[0], dur, line))
+            t += dur
+            n += 1
     video = concatenate_videoclips(clips, method="compose")
     voice_track = CompositeAudioClip(audios)
     if os.path.exists("music/bg.mp3"):
