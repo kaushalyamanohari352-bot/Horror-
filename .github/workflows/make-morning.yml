@@ -1,0 +1,25 @@
+name: Make morning video
+on:
+  workflow_dispatch:
+    inputs:
+      story:
+        description: Story file name inside the morning folder
+        required: true
+        default: story1.txt
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-noto-core fonts-lklug-sinhala libraqm0 libfribidi0 libharfbuzz0b
+      - run: pip install -r requirements.txt
+      - run: python make_morning.py morning/${{ github.event.inputs.story }} morning.mp4
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: morning-video
+          path: morning.mp4
