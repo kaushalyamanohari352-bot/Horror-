@@ -42,32 +42,8 @@ scenes_c.draw_vignette = lambda img: Image.composite(BLACK, img, VIGNETTE_MASK)
 def clamp(x, a=0.0, b=1.0):
     return max(a, min(b, x))
 
-# ---------- zodiac symbols (coordinates -1..1) ----------
-def arc(cx, cy, rx, ry, a0, a1, n=24):
-    return [(cx + rx * math.cos(math.radians(a0 + (a1 - a0) * i / n)),
-             cy + ry * math.sin(math.radians(a0 + (a1 - a0) * i / n))) for i in range(n + 1)]
-
-def circle(cx, cy, r):
-    return arc(cx, cy, r, r, 0, 360, 36)
-
-HUMPS = [[(-0.7, 0.5), (-0.7, -0.5)], arc(-0.475, -0.3, 0.225, 0.2, 180, 360),
-         [(-0.25, -0.3), (-0.25, 0.5)], arc(-0.025, -0.3, 0.225, 0.2, 180, 360)]
-
-SYMBOLS = [
-    [[(0, 0.9), (0, -0.35)], arc(-0.4, -0.35, 0.4, 0.45, 0, -210), arc(0.4, -0.35, 0.4, 0.45, 180, 390)],
-    [circle(0, 0.3, 0.5), arc(0, -0.7, 0.6, 0.5, 0, 180)],
-    [[(-0.3, -0.62), (-0.3, 0.62)], [(0.3, -0.62), (0.3, 0.62)], arc(0, -0.85, 0.8, 0.25, 0, 180), arc(0, 0.85, 0.8, 0.25, 180, 360)],
-    [circle(-0.4, -0.25, 0.22), arc(0, -0.1, 0.65, 0.55, 200, 340), circle(0.4, 0.25, 0.22), arc(0, 0.1, 0.65, 0.55, 20, 160)],
-    [circle(-0.4, 0.3, 0.25), [(-0.2, 0.15), (-0.25, -0.15)], arc(0.05, -0.35, 0.35, 0.4, 150, 390), [(0.35, -0.15), (0.15, 0.55)], arc(0.38, 0.55, 0.23, 0.25, 180, 0)],
-    HUMPS + [[(0.2, -0.3), (0.2, 0.45), (0.7, 0.8)], arc(0.45, 0.15, 0.25, 0.35, 180, 450)],
-    [[(-0.8, 0.6), (0.8, 0.6)], [(-0.8, 0.22), (-0.35, 0.22)], arc(0, -0.1, 0.45, 0.5, 140, 400), [(0.35, 0.22), (0.8, 0.22)]],
-    HUMPS + [[(0.2, -0.3), (0.2, 0.5), (0.75, 0.5)], [(0.55, 0.3), (0.75, 0.5), (0.55, 0.7)]],
-    [[(-0.6, 0.6), (0.6, -0.6)], [(0.1, -0.6), (0.6, -0.6), (0.6, -0.1)], [(-0.45, 0.0), (0.0, 0.45)]],
-    [[(-0.75, -0.5), (-0.4, 0.3), (-0.1, -0.4), (0.15, 0.4)], circle(0.42, 0.4, 0.27)],
-    [[(-0.75, -0.1), (-0.4, -0.4), (-0.1, -0.1), (0.2, -0.4), (0.5, -0.1), (0.75, -0.4)],
-     [(-0.75, 0.45), (-0.4, 0.15), (-0.1, 0.45), (0.2, 0.15), (0.5, 0.45), (0.75, 0.15)]],
-    [arc(-0.8, 0, 0.45, 0.75, -70, 70), arc(0.8, 0, 0.45, 0.75, 110, 250), [(-0.6, 0), (0.6, 0)]],
-]
+# astro_art.py fills this with the lagna pictures
+SYMBOLS = []
 
 # ---------- section animations ----------
 def draw_sign(d, idx, age, cx, cy, font):
@@ -87,7 +63,7 @@ def draw_sign(d, idx, age, cx, cy, font):
         if n <= 0:
             break
         pts = [(cx + x * 105, cy + y * 105) for x, y in s[:n + 1]]
-        d.line(pts, fill=(236, 205, 125), width=11, joint='curve')
+        d.line(pts, fill=(236, 205, 125), width=7, joint='curve')
         left -= n
     text = SIGNS[idx] + ' ලග්නය'
     w = d.textlength(text, font=font)
@@ -318,7 +294,7 @@ def compose_frame(t, total, scene, caps, sections, title_font):
             img = draw_section(img, key, t - s0, s1 - t, title_font)
     for s0, s1, ov in caps:
         if s0 <= t <= s1:
-            f = clamp(min((t - s0) / 0.4, (s1 - t) / 0.4))
+            f = clamp(min((t - s0) / 0.15, (s1 - t) / 0.15))
             if f < 1:
                 ov = ov.copy()
                 ov.putalpha(ov.split()[3].point(lambda v: int(v * f)))
@@ -383,4 +359,8 @@ def main(story_path, out_path):
 if __name__ == '__main__':
     story = sys.argv[1]
     out = sys.argv[2] if len(sys.argv) > 2 else 'astro.mp4'
+    import astro_art
+    astro_art.apply(sys.modules[__name__])
+    import astro_sync
+    astro_sync.apply(sys.modules[__name__])
     main(story, out)
