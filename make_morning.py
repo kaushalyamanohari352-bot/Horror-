@@ -111,7 +111,7 @@ def make_caption(text, font):
     d = ImageDraw.Draw(ov)
     lines = wrap(d, text, font, W - 120)
     lh = int(getattr(font, 'size', 40) * 1.5)
-    y0 = int(H * 0.06)
+    y0 = int(H * 0.12)
     d.rounded_rectangle((40, y0, W - 40, y0 + lh * len(lines) + 50), radius=30, fill=(0, 0, 0, 105))
     y = y0 + 25
     for ln in lines:
