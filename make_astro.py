@@ -7,8 +7,8 @@ import scenes_c
 
 sys.stdout.reconfigure(line_buffering=True)
 
-GREETING = '2027 වාර්ෂික ලග්න පලාපල'   # daily videos: 'අද දවසේ ජ්‍යොතිෂ පලාපල'
-NEW_YEAR = True                          # False = normal look
+GREETING = '2027 ග්‍රහ මාරු සහ රටේ අනාගතය'   # or put "GREETING: ..." in astro_story.txt
+NEW_YEAR = True                                # False = normal look
 BANNER = 'සුබ අලුත් අවුරුද්දක් 2027'
 
 TTS_MODELS = ['gemini-3.8-flash-tts', 'gemini-3.8-flash-lite-tts']
@@ -263,7 +263,6 @@ def align(clip, lines, section_starts):
     e = envelope(clip)
     on = np.nonzero(e > 0.06*np.percentile(e, 95))[0]
     n, total = len(lines), len(on)
-    # candidate breaks: (spoken frames before, end time, next start, gap)
     cand = []
     for i in range(1, total):
         gap = (on[i] - on[i-1] - 1)*STEP
@@ -398,18 +397,19 @@ def compose_frame(t, total, scene, caps, sections, title_font, banner_font):
 
 def main(story_path, out_path):
     lines = [l.strip() for l in open(story_path, encoding='utf-8-sig') if l.strip()]
-    name = None
-    if lines and lines[0].upper().startswith('SCENE:'):
-        name = lines[0].split(':', 1)[1].strip().lower()
-        lines = lines[1:]
-    if name not in scenes_c.SCENES:
-        name = 'thursday'
-    scene = scenes_c.SCENES[name]
+    name, greeting = 'thursday', GREETING
+    while lines and lines[0].upper().startswith(('SCENE:', 'GREETING:')):
+        key, value = lines.pop(0).split(':', 1)
+        if key.upper() == 'SCENE':
+            name = value.strip().lower()
+        else:
+            greeting = value.strip()
+    scene = scenes_c.SCENES.get(name, scenes_c.SCENES['thursday'])
     os.makedirs('build', exist_ok=True)
     voice = find_voice()
 
     font, title_font, banner_font = load_font(46), load_font(54), load_font(36)
-    caps = [(0.4, INTRO-0.4, make_caption(GREETING, font))]
+    caps = [(0.4, INTRO-0.4, make_caption(greeting, font))]
     audios, sections = [], []
     pos = INTRO
     for n, part in enumerate(split_parts(group_sections(lines)), 1):
@@ -423,7 +423,6 @@ def main(story_path, out_path):
             firsts.append(count)
             count += len(ls)
         times = align(a, part_lines, set(firsts))
-        # cut the audio in the middle of the pause before each section
         cuts = [0.0] + [(times[i-1][1] + times[i][0])/2 for i in firsts[1:]] + [a.duration]
         for (key, ls), first, c0, c1 in zip(part, firsts, cuts, cuts[1:]):
             audios.append(a.subclip(c0, c1).set_start(pos))
@@ -448,3 +447,4 @@ def main(story_path, out_path):
 
 if __name__ == '__main__':
     main(sys.argv[1], sys.argv[2] if len(sys.argv) > 2 else 'astro.mp4')
+# END
