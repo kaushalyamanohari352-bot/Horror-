@@ -24,7 +24,7 @@ W, H = 720, 1280
 FPS = 20
 INTRO = 4.0
 OUTRO = 3.0
-client = genai.Client(api_key=os.environ.get('GEMINI_API_KEY', ''))
+client = genai.Client(api_key=os.environ.get('GEMINI_API_KEY', ''), http_options={'api_version': 'v1beta'})
 
 def clamp(x, a=0.0, b=1.0):
     return max(a, min(b, x))
