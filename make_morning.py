@@ -5,6 +5,8 @@ from google import genai
 from moviepy.editor import VideoClip, AudioFileClip, CompositeAudioClip, afx
 import scenes_a
 
+sys.stdout.reconfigure(line_buffering=True)
+
 SCENES = dict(scenes_a.SCENES)
 KEYWORDS = dict(scenes_a.KEYWORDS)
 try:
@@ -14,14 +16,13 @@ try:
 except ImportError:
     pass
 
-TTS_MODEL = 'gemini-3.8-flash-tts'
+TTS_MODELS = ['gemini-3.8-flash-tts', 'gemini-3.8-flash-lite-tts']
 VOICE_SEARCH = 'bod'
 FALLBACK_VOICE = 'Kore'
 GREETING = 'සුභ උදෑසනක්!'
 W, H = 720, 1280
 FPS = 20
 INTRO = 4.0
-GAP = 0.8
 OUTRO = 3.0
 client = genai.Client(api_key=os.environ.get('GEMINI_API_KEY', ''))
 
@@ -55,21 +56,26 @@ def find_voice():
 
 def speak(text, out_path, voice):
     item = {'type': 'text', 'text': text}
-    for attempt in range(6):
-        try:
-            it = client.interactions.create(
-                model=TTS_MODEL,
-                input=[{'type': 'user_input', 'content': [item]}],
-                response_format={'type': 'audio'},
-                generation_config={'speech_config': [{'voice': voice}]},
-            )
-            with open(out_path, 'wb') as f:
-                f.write(base64.b64decode(it.output_audio.data))
-            return
-        except Exception as e:
-            print('TTS error, retrying:', e)
-            time.sleep(20 * (attempt + 1))
-    raise RuntimeError('Voice generation failed after several tries')
+    for model in TTS_MODELS:
+        for attempt in range(2):
+            try:
+                it = client.interactions.create(
+                    model=model,
+                    input=[{'type': 'user_input', 'content': [item]}],
+                    response_format={'type': 'audio'},
+                    generation_config={'speech_config': [{'voice': voice}]},
+                )
+                with open(out_path, 'wb') as f:
+                    f.write(base64.b64decode(it.output_audio.data))
+                print('Voice made with', model)
+                return
+            except Exception as e:
+                msg = str(e)
+                print('TTS error with', model, ':', msg[:200])
+                if '429' in msg or 'RESOURCE_EXHAUSTED' in msg or 'quota' in msg.lower():
+                    break
+                time.sleep(15)
+    raise RuntimeError('All voice models failed. The daily limit may be used up. Try again tomorrow.')
 
 def load_font(size):
     paths = glob.glob('/usr/share/fonts/**/NotoSansSinhala*Bold*.ttf', recursive=True)
@@ -139,20 +145,24 @@ def main(story_path, out_path):
     os.makedirs('build', exist_ok=True)
     voice = find_voice()
     print('Using voice:', voice)
+    ap = 'build/story.wav'
+    speak('\n'.join(lines), ap, voice)
+    a = AudioFileClip(ap)
+    D = a.duration
+    print('Voice ready, seconds:', D)
+    weights = [len(l) + 8 for l in lines]
+    tot = sum(weights)
+    starts, acc = [], 0
+    for w in weights:
+        starts.append(INTRO + D * acc / tot)
+        acc += w
+    ends = starts[1:] + [INTRO + D + 0.5]
+    total = INTRO + D + OUTRO
     font = load_font(50)
-    items, t = [], INTRO
-    for i, line in enumerate(lines):
-        ap = 'build/m%d.wav' % i
-        speak(line, ap, voice)
-        a = AudioFileClip(ap)
-        items.append((line, t, a.duration, a))
-        t += a.duration + GAP
-        time.sleep(4)
-    total = t + OUTRO
     caps = [(0.4, INTRO - 0.4, make_caption(GREETING, font))]
-    for line, st, dur, a in items:
-        caps.append((st - 0.1, st + dur + 0.5, make_caption(line, font)))
-    audios = [a.set_start(st) for line, st, dur, a in items]
+    for line, s0, s1 in zip(lines, starts, ends):
+        caps.append((s0 - 0.1, s1, make_caption(line, font)))
+    audios = [a.set_start(INTRO)]
     if os.path.exists('music/rooster.mp3') and scene_name == 'sunrise':
         audios.append(AudioFileClip('music/rooster.mp3').set_start(0.5).volumex(0.8))
     if os.path.exists('music/bg.mp3'):
