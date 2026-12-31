@@ -1,4 +1,4 @@
-import os, sys, time, base64, glob, wave, math, random
+import os, sys, time, base64, glob, math, random
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
 from google import genai
@@ -251,46 +251,49 @@ def tts_text(part):
         out.append(t)
     return '\n<long pause>\n'.join(out)
 
-# ---------- audio analysis ----------
-def find_silences(path):
-    with wave.open(path, 'rb') as w:
-        sr, ch = w.getframerate(), w.getnchannels()
-        data = np.frombuffer(w.readframes(w.getnframes()), dtype=np.int16).astype(float)
-    data = data[::ch]
-    step = int(sr*STEP)
-    rms = np.array([np.sqrt(np.mean(data[i:i+step]**2)) for i in range(0, len(data)-step, step)])
-    quiet = rms < 0.04*np.percentile(rms, 95)
-    res, start = [], None
-    for i, q in enumerate(list(quiet) + [False]):
-        if q and start is None:
-            start = i
-        elif not q and start is not None:
-            if (i-start)*STEP >= 0.35:
-                res.append(((start+i)*STEP/2, (i-start)*STEP))
-            start = None
-    return res
-
-def find_cuts(path, part, D):
-    weights = [sum(len(l)+8 for l in g[1]) for g in part]
-    silences = find_silences(path)
-    cuts, acc, prev = [0.0], 0, 0.0
-    for w in weights[:-1]:
-        acc += w
-        guess = D*acc/sum(weights)
-        near = [s for s in silences if s[0] > prev+1.0 and abs(s[0]-guess) < 9]
-        if near:
-            prev = min(near, key=lambda s: abs(s[0]-guess) - 5*s[1])[0]
-        else:
-            print('No pause found near', round(guess, 1))
-            prev = max(prev+0.5, min(guess, D-0.5))
-        cuts.append(prev)
-    return cuts + [D]
-
+# ---------- audio alignment ----------
 def envelope(clip):
     a = np.vstack(list(clip.iter_chunks(fps=8000, chunksize=2000)))
     if a.ndim > 1:
         a = a.mean(axis=1)
     return np.array([np.sqrt(np.mean(a[i:i+160]**2)) for i in range(0, len(a)-159, 160)])
+
+def align(clip, lines, section_starts):
+    """Start and end time of every sentence, matched to all pauses at once."""
+    e = envelope(clip)
+    on = np.nonzero(e > 0.06*np.percentile(e, 95))[0]
+    n, total = len(lines), len(on)
+    # candidate breaks: (spoken frames before, end time, next start, gap)
+    cand = []
+    for i in range(1, total):
+        gap = (on[i] - on[i-1] - 1)*STEP
+        if gap >= 0.14:
+            cand.append((i, (on[i-1]+1)*STEP, on[i]*STEP, gap))
+        elif i % 25 == 0:
+            cand.append((i, on[i]*STEP, on[i]*STEP, 0.0))
+    V = np.array([0] + [c[0] for c in cand], dtype=float)
+    gaps = np.array([0] + [c[3] for c in cand])
+    weight = np.array([len(plain(l)) + 3 for l in lines], dtype=float)
+    want = total*weight/weight.sum()
+    cost = np.full(len(V), np.inf)
+    cost[0] = 0
+    back = []
+    before = V[None, :] > V[:, None]
+    for k in range(1, n):
+        seg = (V[None, :] - V[:, None] - want[k-1])**2 / want[k-1]
+        table = np.where(before, cost[:, None] + seg, np.inf)
+        back.append(table.argmin(axis=0))
+        bonus = 30 if k in section_starts else 12
+        cost = table.min(axis=0) - bonus*np.minimum(gaps, 1.2) + np.where(gaps == 0, 12, 0)
+    j = int(np.argmin(cost + (total - V - want[-1])**2 / want[-1]))
+    chosen = []
+    for k in range(n-2, -1, -1):
+        chosen.append(cand[j-1])
+        j = int(back[k][j])
+    chosen.reverse()
+    starts = [on[0]*STEP] + [c[2] for c in chosen]
+    ends = [c[1] for c in chosen] + [(on[-1]+1)*STEP]
+    return list(zip(starts, ends))
 
 def make_mouth(clips, total):
     level = np.zeros(int(total*FPS) + 2)
@@ -304,31 +307,6 @@ def make_mouth(clips, total):
     if level.any():
         level /= np.percentile(level[level > 0], 90)
     MOUTH[:] = np.where(level < 0.12, 0, np.clip(level, 0, 1))
-
-def line_times(lines, clips):
-    times, on = [], []
-    for c in clips:
-        e = envelope(c)
-        loud = e > 0.06*np.percentile(e, 95)
-        times += [c.start + k*STEP for k in np.nonzero(loud)[0]]
-    n = len(times)
-    if n == 0:
-        return []
-    pauses = [(i, times[i-1]+STEP, times[i], times[i]-times[i-1]) for i in range(1, n) if times[i]-times[i-1] >= 0.2]
-    weights = [len(l)+8 for l in lines]
-    start, done, out = times[0], 0, []
-    for k in range(len(lines)-1):
-        guess = done + (n-done)*weights[k]/sum(weights[k:])
-        near = [p for p in pauses if p[0] > done+25 and abs(p[0]-guess)*STEP < 2.5]
-        if near:
-            done, end, nxt, _ = min(near, key=lambda p: abs(p[0]-guess)*STEP - 3*min(p[3], 1.0))
-        else:
-            done = int(min(guess, n-1))
-            end = nxt = times[done]
-        out.append((start-0.1, end+0.15))
-        start = nxt
-    out.append((start-0.1, times[-1]+0.4))
-    return out
 
 # ---------- voice and captions ----------
 def find_voice():
@@ -410,7 +388,7 @@ def compose_frame(t, total, scene, caps, sections, title_font, banner_font):
             img = draw_section(img, key, t-s0, s1-t, title_font)
     for s0, s1, ov in caps:
         if s0 <= t <= s1:
-            f = clamp(min((t-s0)/0.15, (s1-t)/0.15))
+            f = clamp(min((t-s0)/0.1, (s1-t)/0.1))
             if f < 1:
                 ov = ov.copy()
                 ov.putalpha(ov.split()[3].point(lambda v: int(v*f)))
@@ -439,17 +417,22 @@ def main(story_path, out_path):
         print('Making voice part', n)
         speak(tts_text(part), ap, voice)
         a = AudioFileClip(ap)
-        cuts = find_cuts(ap, part, a.duration)
-        clips, part_lines = [], []
-        for (key, ls), c0, c1 in zip(part, cuts, cuts[1:]):
-            clips.append(a.subclip(c0, c1).set_start(pos))
+        part_lines = [l for _, ls in part for l in ls]
+        firsts, count = [], 0
+        for _, ls in part:
+            firsts.append(count)
+            count += len(ls)
+        times = align(a, part_lines, set(firsts))
+        # cut the audio in the middle of the pause before each section
+        cuts = [0.0] + [(times[i-1][1] + times[i][0])/2 for i in firsts[1:]] + [a.duration]
+        for (key, ls), first, c0, c1 in zip(part, firsts, cuts, cuts[1:]):
+            audios.append(a.subclip(c0, c1).set_start(pos))
             if key is not None:
                 sections.append((pos-PAUSE*0.6, pos+c1-c0, key))
-            part_lines += ls
+            for line, (s0, s1) in zip(ls, times[first:first+len(ls)]):
+                caps.append((pos+s0-c0-0.05, pos+s1-c0+0.1, make_caption(line, font)))
+                print(round(pos+s0-c0, 1), line[:30])
             pos += c1 - c0 + PAUSE
-        for line, (s0, s1) in zip(part_lines, line_times(part_lines, clips)):
-            caps.append((s0, s1, make_caption(line, font)))
-        audios += clips
 
     total = pos - PAUSE + OUTRO
     print('Video seconds:', total)
