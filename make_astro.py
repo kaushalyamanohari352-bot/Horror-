@@ -15,10 +15,11 @@ VOICE_SEARCH = 'bod'
 FALLBACK_VOICE = 'Kore'
 GREETING = 'අද දවසේ ජ්‍යොතිෂ පලාපල'
 W, H = 720, 1280
-FPS = 20
+FPS = 15
+TARGET_MB = 9   # video size; use 18 for better quality
 INTRO = 4.0
 OUTRO = 3.0
-PAUSE = 1.2   # extra silence between sections (seconds)
+PAUSE = 1.2
 GOLD = (212, 175, 90)
 client = genai.Client(api_key=os.environ.get('GEMINI_API_KEY', ''), http_options={'api_version': 'v1beta'})
 
@@ -183,7 +184,6 @@ def find_silences(path):
     return res
 
 def find_cuts(path, part, D):
-    """Cut the audio at the real pause nearest to each section start."""
     weights = [sum(len(l) + 8 for l in g[1]) for g in part]
     silences = find_silences(path)
     cuts, acc, prev = [0.0], 0, 0.0
@@ -373,7 +373,12 @@ def main(story_path, out_path):
     audios.append(afx.audio_loop(bg, duration=total))
     video = VideoClip(lambda tt: compose_frame(tt, total, scene, caps, sections, title_font), duration=total)
     video = video.set_audio(CompositeAudioClip(audios))
-    video.write_videofile(out_path, fps=FPS, codec='libx264', audio_codec='aac', preset='ultrafast', threads=2)
+    kbps = max(80, int(TARGET_MB * 8192 / total) - 48)
+    video.write_videofile(out_path, fps=FPS, codec='libx264', audio_codec='aac',
+                          bitrate='%dk' % kbps, audio_bitrate='48k',
+                          preset='veryfast', threads=2,
+                          ffmpeg_params=['-pix_fmt', 'yuv420p', '-movflags', '+faststart'])
+    print('Size MB:', round(os.path.getsize(out_path) / 1048576, 1))
 
 if __name__ == '__main__':
     story = sys.argv[1]
