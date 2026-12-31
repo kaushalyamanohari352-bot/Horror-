@@ -117,4 +117,46 @@ KEYWORDS = {
     'butterfly': ['සමනල', 'වෙනස', 'සතුට', 'ලස්සන'],
     'candle': ['පහන', 'ආලෝක', 'එළිය', 'තනිකම'],
     'balloon': ['අහස', 'නිදහස', 'පියාඹ', 'ජයග්‍රහණ'],
-}
+from PIL import ImageFont
+
+def scene_newyear(t, p, total):
+    dawn = smooth((p - 0.3) / 0.5)
+    img = gradient(mix((8, 8, 35), (95, 165, 240), dawn), mix((45, 30, 80), (255, 205, 140), dawn))
+    glow_circle(img, 500, int(1050 - 560 * dawn), 85, (255, 220, 120))
+    d = ImageDraw.Draw(img)
+    if p < 0.45:
+        for k in range(5):
+            a = (t * 0.55 + k * 0.37) % 1
+            rng = random.Random(k * 31 + int(t * 0.55 + k * 0.37))
+            x, y = rng.randint(100, 620), rng.randint(380, 700)
+            c = rng.choice([(255, 90, 90), (255, 215, 80), (110, 220, 255), (200, 130, 255)])
+            for i in range(16):
+                an = i * math.pi / 8
+                r1, r2 = 130 * a * 0.6, 130 * a
+                g = 60 * a * a
+                d.line((x + r1 * math.cos(an), y + r1 * math.sin(an) + g,
+                        x + r2 * math.cos(an), y + r2 * math.sin(an) + g), fill=c, width=max(1, int(6 * (1 - a))))
+    try:
+        font = ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf', 150)
+    except Exception:
+        font = ImageFont.load_default()
+    glow = 0.6 + 0.4 * math.sin(t * 2)
+    d.text((364, 604), '2027', font=font, fill=(90, 50, 20), anchor='mm')
+    d.text((360, 600), '2027', font=font, fill=mix((255, 200, 60), (255, 245, 190), glow), anchor='mm')
+    draw_hill(d, 930, 35, 0.011, mix((25, 35, 65), (85, 155, 95), dawn))
+    draw_hill(d, 1050, 22, 0.017, mix((14, 22, 45), (55, 130, 75), dawn))
+    x = int(60 + 560 * smooth(p))
+    y = 1120
+    ink = mix((235, 235, 250), (30, 30, 40), dawn)
+    if 0.36 < p < 0.44:
+        d.line((x - 60, y - 12, x + 30, y - 22), fill=ink, width=11)
+        d.line((x - 60, y - 12, x - 100, y), fill=ink, width=10)
+        d.ellipse((x + 30, y - 46, x + 66, y - 10), fill=ink)
+    else:
+        stick_person(d, x, y, t, walk=p < 0.95, color=ink, s=1.3, arms_up=smooth((p - 0.9) / 0.08))
+    if p > 0.5:
+        draw_birds(d, t)
+    return img
+
+SCENES['newyear'] = scene_newyear
+KEYWORDS['newyear'] = ['අලුත් අවුරුද්ද', '2027']
