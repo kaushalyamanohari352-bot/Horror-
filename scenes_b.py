@@ -1,5 +1,5 @@
 import math, random
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFont
 from scenes_core import *
 
 def dot(d, x, y, r, c):
@@ -107,18 +107,6 @@ def scene_balloon(t, p, total):
         d.rectangle((x - 34 * s, y + 60 * s, x + 34 * s, y + 110 * s), fill=(140, 90, 50))
     return img
 
-SCENES = {'night': scene_night, 'home': scene_home, 'tree': scene_tree,
-          'butterfly': scene_butterfly, 'candle': scene_candle, 'balloon': scene_balloon}
-
-KEYWORDS = {
-    'night': ['රාත්‍රි', 'තරු', 'හීන', 'සිහින'],
-    'home': ['අම්මා', 'තාත්තා', 'පවුල', 'ගෙදර', 'දරුව'],
-    'tree': ['ගස', 'මුල්', 'ශක්තිය', 'වර්ධන'],
-    'butterfly': ['සමනල', 'වෙනස', 'සතුට', 'ලස්සන'],
-    'candle': ['පහන', 'ආලෝක', 'එළිය', 'තනිකම'],
-    'balloon': ['අහස', 'නිදහස', 'පියාඹ', 'ජයග්‍රහණ'],
-from PIL import ImageFont
-
 def scene_newyear(t, p, total):
     dawn = smooth((p - 0.3) / 0.5)
     img = gradient(mix((8, 8, 35), (95, 165, 240), dawn), mix((45, 30, 80), (255, 205, 140), dawn))
@@ -158,5 +146,16 @@ def scene_newyear(t, p, total):
         draw_birds(d, t)
     return img
 
-SCENES['newyear'] = scene_newyear
-KEYWORDS['newyear'] = ['අලුත් අවුරුද්ද', '2027']
+SCENES = {'night': scene_night, 'home': scene_home, 'tree': scene_tree,
+          'butterfly': scene_butterfly, 'candle': scene_candle, 'balloon': scene_balloon,
+          'newyear': scene_newyear}
+
+KEYWORDS = {
+    'night': ['රාත්‍රි', 'තරු', 'හීන', 'සිහින'],
+    'home': ['අම්මා', 'තාත්තා', 'පවුල', 'ගෙදර', 'දරුව'],
+    'tree': ['ගස', 'මුල්', 'ශක්තිය', 'වර්ධන'],
+    'butterfly': ['සමනල', 'වෙනස', 'සතුට', 'ලස්සන'],
+    'candle': ['පහන', 'ආලෝක', 'එළිය', 'තනිකම'],
+    'balloon': ['අහස', 'නිදහස', 'පියාඹ', 'ජයග්‍රහණ'],
+    'newyear': ['අලුත් අවුරුද්ද', '2027'],
+}
