@@ -17,7 +17,7 @@ jobs:
           python-version: "3.11"
       - run: sudo apt-get update && sudo apt-get install -y ffmpeg imagemagick fonts-noto-core libfribidi0
       - run: pip install -r requirements.txt
-      - run: python make_video.py stories/${{ github.event.inputs.story }} output.mp4
+      - run: python make_animation.py stories/${{ github.event.inputs.story }} output.mp4
         env:
           PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
