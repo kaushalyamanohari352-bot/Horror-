@@ -10,25 +10,6 @@ VOICE_REQUESTS = 2
 MAX_BYTES = 20_000_000     # never bigger than 20 MB
 TARGET_BYTES = 17_000_000  # aim
 
-# first match wins, so the most specific events come first
-RULES = [
-    ("face",     ["කෑග", "හිනා", "කනට ළං", "දඩාං", "කඩා පැන්න"]),
-    ("police",   ["පොලිසි"]),
-    ("grave",    ["සොහොන", "මල් පොකුර"]),
-    ("photo",    ["ඡායාරූප"]),
-    ("cupboard", ["අල්මාරි"]),
-    ("files",    ["ලිපිගොනු", "වාර්තා", "ලිපිය", "සාක්ෂි", "ලියා තිබ"]),
-    ("morgue",   ["මෘත", "ලාච්චු", "ශීතකරණ", "මංගල මුද්ද"]),
-    ("mirror",   ["කැඩපත", "කණ්ණාඩි"]),
-    ("phone",    ["දුරකථන", "ඇමතුම", "හෙලෝ", "පණිවිඩ", "කෝල්"]),
-    ("family",   ["අම්මේ", "පුතේ", "අම්මා"]),
-    ("director", ["පාද බිම", "අධ්‍යක්ෂවරයාගේ රුව", "ළං විය", "පිටිපස්ස"]),
-    ("office",   ["අධ්‍යක්ෂ", "කාර්යාල"]),
-    ("bed",      ["ඇඳ", "රෝගියා", "තුවාල"]),
-    ("door",     ["දොර", "කාමර", "ටං"]),
-    ("corridor", ["කොරිඩෝ", "ගොඩනැගිල්ල", "දිව"]),
-]
-
 yy, xx = np.mgrid[0:H, 0:W]
 VIGNETTE = np.clip(1.15 - np.sqrt(((xx - W / 2) / W) ** 2 + ((yy - H / 2) / H) ** 2) * 1.25, 0.15, 1)[..., None]
 GRAIN = [np.random.randint(-5, 6, (H, W, 1)) for _ in range(8)]
@@ -257,13 +238,236 @@ SCENES = dict(corridor=corridor, door=door, phone=phone, mirror=mirror, morgue=m
               office=office, files=files, photo=photo, bed=bed, family=family,
               cupboard=cupboard, director=director, face=face, police=police)
 
+def bg_room13(d, t, p):
+    room(d, (36, 24, 28, 255), (18, 12, 14, 255))
+    d.rectangle([380, 300, 500, 720], fill=(4, 4, 5, 255))
+    d.text((425, 255), "13", fill=(220, 220, 200, 255), font=ImageFont.truetype(FONT_PATH, 30))
+
+def bg_office(d, t, p):
+    room(d, (46, 38, 30, 255), (24, 18, 14, 255))
+    d.rectangle([330, 150, 500, 370], fill=(20, 30, 60, 255), outline=(90, 70, 50, 255), width=8)
+
+def bg_morgue(d, t, p):
+    room(d, (40, 52, 55, 255), (18, 22, 24, 255))
+    for r in range(3):
+        for c in range(3):
+            x, y = 45 + c*155, 190 + r*135
+            d.rectangle([x, y, x + 140, y + 122], fill=(100, 114, 118, 255), outline=(30, 35, 38, 255), width=5)
+            d.rectangle([x + 45, y + 25, x + 95, y + 37], fill=(35, 40, 42, 255))
+
+def bg_ward(d, t, p):
+    room(d, (34, 48, 48, 255), (20, 26, 28, 255))
+    for x in (40, 300):
+        d.rectangle([x, 230, x + 190, 560], fill=(16, 24, 46, 255), outline=(110, 120, 120, 255), width=7)
+        d.line([(x + 95, 230), (x + 95, 560)], fill=(110, 120, 120, 255), width=6)
+
+def bg_archive(d, t, p):
+    room(d, (28, 22, 18, 255), (14, 11, 9, 255))
+    rnd = random.Random(7)
+    for y in (260, 400, 540, 680):
+        d.rectangle([20, y, 520, y + 12], fill=(80, 56, 36, 255))
+        x = 30
+        while x < 500:
+            w, h = rnd.randint(18, 36), rnd.randint(70, 118)
+            d.rectangle([x, y - h, x + w, y], fill=(rnd.randint(50, 110), rnd.randint(40, 80), 45, 255))
+            x += w + 6
+
+def bg_outside(d, t, p):
+    room(d, (24, 32, 58, 255), (12, 14, 20, 255))
+    d.rectangle([90, 240, 450, 720], fill=(40, 42, 54, 255))
+    for r in range(4):
+        for c in range(4):
+            lit = (r, c) == (1, 2) and int(t*3) % 5 != 0
+            d.rectangle([115 + c*85, 270 + r*105, 165 + c*85, 335 + r*105],
+                        fill=(230, 200, 90, 255) if lit else (10, 12, 20, 255))
+
+def bg_graveyard(d, t, p):
+    room(d, (18, 24, 44, 255), (14, 22, 18, 255))
+    d.ellipse([370, 110, 450, 190], fill=(225, 230, 210, 255))
+    for x, y in ((40, 620), (170, 660), (330, 610), (440, 670)):
+        d.rounded_rectangle([x, y, x + 70, y + 110], 30, fill=(70, 76, 82, 255))
+
+def bg_stairs(d, t, p):
+    room(d, (26, 26, 34, 255), (10, 10, 14, 255))
+    for i in range(10):
+        d.rectangle([i*54, 720 - i*45, W, 765 - i*45], fill=(30 + i*6, 30 + i*6, 38 + i*6, 255))
+
+def bg_bedroom(d, t, p):
+    room(d, (30, 24, 40, 255), (16, 12, 20, 255))
+    d.rectangle([60, 200, 240, 440], fill=(14, 22, 50, 255), outline=(90, 70, 60, 255), width=8)
+
+def bg_road(d, t, p):
+    room(d, (14, 20, 36, 255), (16, 22, 16, 255))
+    d.polygon([(0, H), (W, H), (300, 600), (240, 600)], fill=(30, 30, 34, 255))
+    for x in range(0, W, 70):
+        d.polygon([(x - 40, 650), (x + 10, 380 + (x % 140)), (x + 60, 650)], fill=(6, 14, 10, 255))
+
+def bg_void(d, t, p):
+    room(d, (6, 4, 8, 255), (4, 3, 5, 255))
+
+PLACES = dict(corridor=lambda d, t, p: corridor_bg(d, t), room13=bg_room13, office=bg_office,
+              morgue=bg_morgue, ward=bg_ward, archive=bg_archive, outside=bg_outside,
+              graveyard=bg_graveyard, stairs=bg_stairs, bedroom=bg_bedroom, road=bg_road, void=bg_void)
+
+def corridor_bg(d, t):
+    room(d, (22, 30, 36, 255), (22, 30, 36, 255))
+    d.polygon([(0, H), (W, H), (335, 560), (205, 560)], fill=(38, 42, 44, 255))
+    d.rectangle([205, 330, 335, 560], fill=(8, 10, 14, 255))
+    for i in range(4):
+        k, y = 1 - i*0.22, 90 + i*75
+        d.rectangle([W/2 - 90*k, y, W/2 + 90*k, y + 10*k],
+                    fill=(200, 225, 210, 255) if random.random() > 0.12 else (50, 55, 55, 255))
+
+# characters
+def i_man(d, t, p):    person(d, 150, 830, 1.7, (3, 4, 6))
+def i_walk(d, t, p):   person(d, -40 + 260*p, 830, 1.7, (3, 4, 6), t, walk=True)
+def i_run(d, t, p):    person(d, 520 - 600*p, 830, 1.7, (3, 4, 6), t*2.5, walk=True)
+def i_doctor(d, t, p):
+    person(d, 160, 830, 1.7, (150, 160, 165))
+    d.line([(160, 590), (160, 680)], fill=(140, 20, 20, 255), width=7)
+def i_woman(d, t, p):  person(d, 390, 800 + math.sin(t*2)*8, 1.7, (205, 212, 228), woman=True, alpha=int(70 + 160*p))
+def i_child(d, t, p):  person(d, 290, 830, 1.0, (190, 198, 215), woman=True, alpha=int(90 + 150*p))
+def i_shadow(d, t, p):
+    s = 1.3 + 1.2*p
+    person(d, 360, 830 + 40*p, s, (1, 1, 2))
+    eyes(d, 360, 830 + 40*p - 166*s, s, t)
+
+# objects and events
+def i_phone(d, t, p):
+    sx = math.sin(t*45)*5 if int(t*2) % 2 == 0 else 0
+    for i in range(3):
+        r = 70 + (t*80 + i*45) % 130
+        d.ellipse([400 - r, 360 - r, 400 + r, 360 + r], outline=(120, 170, 255, int(max(0, 150 - (r - 70)))), width=4)
+    d.rounded_rectangle([355 + sx, 270, 445 + sx, 450], 16, fill=(20, 20, 26, 255))
+    d.rounded_rectangle([362 + sx, 282, 438 + sx, 438], 10, fill=(60, 100, 165, 255))
+def i_door(d, t, p):
+    o = max(0, (p - 0.3) / 0.7)
+    d.rectangle([190, 330, 360, 740], fill=(2, 2, 3, 255))
+    if o > 0.5:
+        eyes(d, 300, 470, 1.4, t)
+    r = 360 - 120*o
+    d.polygon([(190, 330), (r, 330 + 28*o), (r, 740 - 28*o), (190, 740)], fill=(80, 52, 36, 255))
+    d.ellipse([r - 30, 540, r - 12, 558], fill=(190, 160, 90, 255))
+def i_mirror(d, t, p):
+    d.ellipse([230, 250, 500, 700], fill=(110, 85, 50, 255))
+    d.ellipse([248, 270, 482, 680], fill=(48, 66, 76, 255))
+    person(d, 365, 650, 1.4, (210, 212, 225), woman=True, alpha=int(230*p))
+    if p > 0.7:
+        eyes(d, 365, 418, 1.3, t)
+def i_bed(d, t, p):
+    d.rectangle([60, 720, 480, 775], fill=(175, 185, 190, 255))
+    for x in (75, 465):
+        d.line([(x, 640), (x, 860)], fill=(95, 100, 105, 255), width=13)
+    d.ellipse([90, 665, 150, 725], fill=(8, 8, 10, 255))
+    d.rounded_rectangle([150, 680, 460, 745], 28, fill=(205, 212, 218, 255))
+def i_desk(d, t, p):
+    d.rectangle([240, 660, 530, 710], fill=(90, 58, 36, 255))
+    d.rectangle([260, 710, 510, 850], fill=(62, 40, 26, 255))
+def i_file(d, t, p):
+    y = 760 - 300*min(1, p*2)
+    d.polygon([(150, y), (400, y - 20), (405, y + 250), (145, y + 260)], fill=(195, 188, 165, 255))
+    for i in range(6):
+        d.line([(175, y + 40 + i*30), (375, y + 35 + i*30)], fill=(70, 66, 60, 255), width=6)
+    d.line([(175, y + 228), (175 + 200*p, y + 224)], fill=(190, 20, 20, 255), width=11)
+def i_photo(d, t, p):
+    d.rectangle([140, 300, 400, 620], fill=(190, 170, 130, 255))
+    d.rectangle([158, 318, 382, 560], fill=(105, 88, 66, 255))
+    person(d, 235, 555, 1.05, (40, 30, 22), woman=True)
+    person(d, 320, 555, 0.7, (40, 30, 22))
+    if p > 0.6:
+        eyes(d, 320, 439, 0.9, t)
+def i_syringe(d, t, p):
+    x = 120 + 200*p
+    d.rectangle([x, 520, x + 120, 556], fill=(190, 215, 225, 220))
+    d.line([(x + 120, 538), (x + 175, 538)], fill=(220, 225, 230, 255), width=5)
+    d.line([(x - 45, 538), (x, 538)], fill=(120, 125, 130, 255), width=14)
+    d.line([(x - 45, 515), (x - 45, 561)], fill=(120, 125, 130, 255), width=12)
+def i_hand(d, t, p):
+    y = 960 - 330*p
+    d.line([(420, H), (370, y + 60)], fill=(150, 165, 170, 255), width=55)
+    d.ellipse([330, y, 410, y + 90], fill=(150, 165, 170, 255))
+    for k, dx in enumerate((-48, -18, 12, 42)):
+        d.line([(370 + dx*0.6, y + 25), (370 + dx, y - 70 + abs(dx) + math.sin(t*6 + k)*8)], fill=(150, 165, 170, 255), width=15)
+def i_clock(d, t, p):
+    d.rounded_rectangle([170, 130, 370, 215], 12, fill=(5, 5, 6, 255))
+    d.text((200, 148), "12:47" if int(t*2) % 2 else "12 47", fill=(255, 40, 30, 255), font=ImageFont.truetype(FONT_PATH, 44))
+def i_car(d, t, p):
+    x = -280 + 400*min(1, p*1.5)
+    d.rounded_rectangle([x, 760, x + 260, 850], 25, fill=(190, 196, 208, 255))
+    d.rounded_rectangle([x + 55, 708, x + 200, 780], 25, fill=(150, 160, 182, 255))
+    for wx in (x + 55, x + 205):
+        d.ellipse([wx - 30, 820, wx + 30, 880], fill=(5, 5, 6, 255))
+    d.ellipse([x + 100, 680, x + 155, 716], fill=(255, 40, 40, 255) if int(t*4) % 2 else (40, 90, 255, 255))
+def i_ring(d, t, p):
+    d.ellipse([200, 470, 340, 610], outline=(235, 195, 80, 255), width=18)
+    k = 14 + 10*math.sin(t*5)
+    d.line([(320 - k, 485), (320 + k, 485)], fill=(255, 255, 230, 255), width=4)
+    d.line([(320, 485 - k), (320, 485 + k)], fill=(255, 255, 230, 255), width=4)
+def i_steps(d, t, p):
+    for i in range(int(p*8) + 1):
+        x, y = 250 + (i % 2)*55, 920 - i*40
+        d.ellipse([x, y, x + 28, y + 48], fill=(120, 150, 170, 150))
+def i_eyes(d, t, p):   eyes(d, 270, 430, 1.0 + 2.0*p, t)
+def i_flowers(d, t, p):
+    for k, x in enumerate((230, 265, 300)):
+        d.line([(265, 860), (x, 780)], fill=(40, 100, 50, 255), width=6)
+        d.ellipse([x - 20, 750, x + 20, 790], fill=((200, 40, 60, 255), (225, 225, 230, 255), (200, 40, 60, 255))[k])
+def i_storm(d, t, p):
+    if int(t*10) % 31 < 2:
+        d.rectangle([0, 0, W, H], fill=(180, 200, 255, 90))
+        d.line([(360, 0), (320, 180), (370, 260), (300, 450)], fill=(255, 255, 255, 255), width=7)
+
+ITEMS = {n[2:]: f for n, f in list(globals().items()) if n.startswith("i_")}
+
+PLACE_WORDS = [
+    ("morgue", ["මෘත", "ලාච්චු", "ශීතකරණ"]), ("graveyard", ["සොහොන"]),
+    ("archive", ["ලිපිගොනු", "අල්මාරි"]), ("office", ["කාර්යාල", "මේසය"]),
+    ("room13", ["අංක 13", "කාමර"]), ("corridor", ["කොරිඩෝ"]), ("stairs", ["මහල", "පඩි"]),
+    ("outside", ["පොලිසි", "ගොඩනැගිල්ල", "උදෑසන"]), ("ward", ["රෝහල", "රෝගි", "වෛද්‍ය"]),
+    ("bedroom", ["නිවස", "ගෙදර", "නින්ද"]), ("road", ["පාර", "වාහන"])]
+
+ITEM_WORDS = [
+    ("woman", ["මාලනී", "කාන්තා", "අම්ම"]), ("shadow", ["අධ්‍යක්ෂවරයාගේ රුව", "පිටිපස්ස", "පාද බිම", "කඩා පැන්න"]),
+    ("doctor", ["අධ්‍යක්ෂ", "වෛද්‍ය"]), ("child", ["දරුවා", "දරුවෙ", "කුඩා කාල", "දැරිය"]),
+    ("run", ["දිව", "දුව"]), ("walk", ["ඇවිද", "ගියේය", "පැමිණ"]), ("man", ["අකිල", "සුනිල්"]),
+    ("phone", ["දුරකථන", "ඇමතුම", "හෙලෝ", "පණිවිඩ"]), ("mirror", ["කැඩපත", "කණ්ණාඩි"]),
+    ("door", ["දොර", "තට්ටු", "ටං"]), ("photo", ["ඡායාරූප"]), ("file", ["ලිපිගොනු", "ලිපිය", "වාර්තා", "සාක්ෂි"]),
+    ("bed", ["ඇඳක්", "ඇඳේ", "සුදු ඇඳ "]), ("syringe", ["බෙහෙ", "ප්‍රතිකාර", "සිරින්ජ"]),
+    ("hand", ["අත දිගු", "අතක්", "අල්ලා"]), ("clock", ["12.47", "12.30", "වේලාව"]), ("car", ["පොලිසි", "වාහන"]),
+    ("ring", ["මුද්ද"]), ("steps", ["ළං ", "පියවර", "අඩි"]), ("eyes", ["බිය", "කවුද", "අඳුර"]),
+    ("flowers", ["මල් "]), ("storm", ["විදුලි", "දඩාං", "සුළඟ"])]
+
+def pick_scene(line, last):
+    if any(w in line for w in ["කෑගැ", "හිනා", "කනට ළං"]):
+        return "face"
+    place = next((n for n, ws in PLACE_WORDS if any(w in line for w in ws)), None)
+    items = [n for n, ws in ITEM_WORDS if any(w in line for w in ws)]
+    if "walk" in items or "run" in items:
+        items = [n for n in items if n != "man"]
+    items = items[:3]
+    if place is None:
+        place = last.split()[0] if last.split()[0] in PLACES else "corridor"
+    if not items:
+        items = [random.Random(line).choice(["man", "walk", "eyes", "steps", "shadow", "woman"])]
+    return " ".join([place] + items)
+
+def draw_scene(spec, d, t, p):
+    parts = spec.split()
+    if parts[0] in PLACES:
+        PLACES[parts[0]](d, t, p)
+        for name in sorted(parts[1:], key=lambda n: n in ("man", "walk", "run", "woman", "child", "doctor", "shadow")):
+            if name in ITEMS:
+                ITEMS[name](d, t, p)
+    else:
+        SCENES[parts[0]](d, t, p)
+
 def scene_clip(name, dur, scary=False):
     def frame(t):
         img = Image.new("RGB", (W, H))
         p = min(1, t / dur)
         d = ImageDraw.Draw(img, "RGBA")
-        SCENES[name](d, t, p)
-        if name != "phone":
+        draw_scene(name, d, t, p)
+        if name.split()[0] != "phone":
             fog(d, t)
         a = np.asarray(img).astype(np.float32)
         r = random.random()
@@ -288,7 +492,7 @@ def main(story_path, out_path):
     os.makedirs("build", exist_ok=True)
     forced, spoken, tag = [], [], None
     for line in lines:
-        if line.startswith("@") and line[1:].strip() in SCENES:
+        if line.startswith("@") and line[1:].split() and line[1:].split()[0] in {**PLACES, **SCENES}:
             tag = line[1:].strip()
         else:
             spoken.append(line)
