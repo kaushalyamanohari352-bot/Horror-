@@ -1,4 +1,4 @@
-import os, sys, time, math, random
+import os, sys, time, math, random, subprocess
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 from moviepy.editor import (VideoClip, AudioFileClip, CompositeAudioClip,
@@ -7,6 +7,8 @@ from make_video import read_story, speak, make_caption, WIDTH, HEIGHT, FONT_PATH
 
 W, H, FPS = 540, 960, 15
 VOICE_REQUESTS = 2
+MAX_BYTES = 20_000_000     # never bigger than 20 MB
+TARGET_BYTES = 17_000_000  # aim
 
 # first match wins
 RULES = [
@@ -19,7 +21,7 @@ RULES = [
 
 yy, xx = np.mgrid[0:H, 0:W]
 VIGNETTE = np.clip(1.15 - np.sqrt(((xx - W / 2) / W) ** 2 + ((yy - H / 2) / H) ** 2) * 1.25, 0.15, 1)[..., None]
-GRAIN = [np.random.randint(-14, 15, (H, W, 1)) for _ in range(8)]
+GRAIN = [np.random.randint(-5, 6, (H, W, 1)) for _ in range(8)]
 TINT = np.array([0.62, 0.74, 0.82], np.float32)  # cold, dim colour
 SCARY = ["සීතල අත", "බලන්න එපා", "කෑග", "හිනා", "මරපු", "දඩාං", "නිවී", "අවුරුදු"]
 
@@ -193,8 +195,35 @@ def main(story_path, out_path):
     if os.path.exists("music/bg.mp3"):
         bg = afx.audio_loop(AudioFileClip("music/bg.mp3").volumex(0.12), duration=video.duration)
         track = CompositeAudioClip([track, bg])
-    video.set_audio(track).write_videofile(out_path, fps=FPS, codec="libx264",
-                                           audio_codec="aac", preset="veryfast")
+    save_small(video.set_audio(track), out_path)
+
+def save_small(video, out_path):
+    raw = "build/raw.mp4"
+    video.write_videofile(raw, fps=FPS, codec="libx264", audio_codec="aac", preset="veryfast")
+    compress(raw, out_path, video.duration)
+
+def compress(raw, out_path, seconds):
+    try:
+        import imageio_ffmpeg
+        ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
+    except ImportError:
+        ffmpeg = "ffmpeg"
+    audio = 96_000
+    rate = int(TARGET_BYTES * 8 / seconds) - audio
+    for _ in range(4):
+        rate = min(max(rate, 100_000), 2_500_000)
+        width = 1080 if rate > 600_000 else 720
+        subprocess.run([ffmpeg, "-y", "-loglevel", "error", "-i", raw,
+                        "-vf", f"scale={width}:-2", "-c:v", "libx264", "-preset", "medium",
+                        "-pix_fmt", "yuv420p", "-b:v", str(rate), "-maxrate", str(rate),
+                        "-bufsize", str(rate * 2), "-c:a", "aac", "-b:a", str(audio),
+                        "-ac", "1", "-movflags", "+faststart", out_path], check=True)
+        size = os.path.getsize(out_path)
+        print(f"Video size: {size / 1e6:.1f} MB, {seconds:.0f} seconds, width {width}")
+        if size <= MAX_BYTES:
+            return
+        rate = int(rate * 0.8)
+    raise RuntimeError("Story too long for 20 MB. Split it into more parts.")
 
 if __name__ == "__main__":
     main(sys.argv[1], sys.argv[2] if len(sys.argv) > 2 else "output.mp4")
